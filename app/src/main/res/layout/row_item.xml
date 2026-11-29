@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="88dp" android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+
+    <FrameLayout android:id="@+id/thumb_box" android:layout_width="128dp" android:layout_height="72dp">
+        <ImageView android:id="@+id/thumb" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="centerCrop" />
+        <TextView android:id="@+id/dur" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end" android:layout_marginBottom="4dp" android:padding="2dp"
+            android:background="#AA000000" android:textColor="#FFFFFF" android:textSize="11sp" android:visibility="gone" />
+        <ProgressBar android:id="@+id/prog" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="4dp" android:layout_gravity="bottom"
+            android:visibility="gone" />
+        <TextView android:id="@+id/count_badge" android:layout_width="wrap_content" android:layout_height="22dp"
+            android:minWidth="22dp" android:layout_gravity="top|end" android:gravity="center"
+            android:background="@drawable/badge_bg" android:textColor="#FFFFFF" android:textSize="12sp"
+            android:textStyle="bold" android:paddingStart="6dp" android:paddingEnd="6dp" android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical" android:layout_marginStart="14dp">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="2" android:ellipsize="end" android:textSize="16sp" android:textColor="?attr/apText" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="4dp">
+            <TextView android:id="@+id/new_tag" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="NEW" android:textSize="10sp" android:textStyle="bold" android:textColor="#FFFFFF"
+                android:background="#F23F5C" android:paddingStart="4dp" android:paddingEnd="4dp"
+                android:layout_marginEnd="6dp" android:visibility="gone" />
+            <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:singleLine="true" android:ellipsize="end" android:textSize="13sp" android:textColor="?attr/apText2" />
+            <TextView android:id="@+id/pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:background="@drawable/pill_bg" android:paddingStart="5dp"
+                android:paddingEnd="5dp" android:paddingTop="1dp" android:paddingBottom="1dp"
+                android:textSize="11sp" android:textColor="?attr/apText" />
+        </LinearLayout>
+        <TextView android:id="@+id/played" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp" android:singleLine="true" android:ellipsize="end"
+            android:textSize="11sp" android:textColor="?attr/apText2" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

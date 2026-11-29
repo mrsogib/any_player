@@ -1,0 +1,8 @@
+<resources>
+    <attr name="apBg" format="color" />
+    <attr name="apSurface" format="color" />
+    <attr name="apText" format="color" />
+    <attr name="apText2" format="color" />
+    <attr name="apAccent" format="color" />
+    <attr name="apDivider" format="color" />
+</resources>

@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp" android:viewportWidth="100" android:viewportHeight="100">
+    <!-- base blue circle -->
+    <path android:fillColor="#4A90E2"
+        android:pathData="M2,50a48,48 0 1,0 96,0a48,48 0 1,0 -96,0Z" />
+    <!-- play triangle -->
+    <path android:fillColor="#F0F0F0" android:strokeColor="#F0F0F0" android:strokeWidth="2"
+        android:strokeLineJoin="round" android:pathData="M29.4,32L60.6,50L29.4,68Z" />
+    <!-- vertical bar: x 64.6, y 32, 6 x 36, radius 2 -->
+    <path android:fillColor="#F0F0F0"
+        android:pathData="M66.6,32H68.6A2,2 0 0 1 70.6,34V66A2,2 0 0 1 68.6,68H66.6A2,2 0 0 1 64.6,66V34A2,2 0 0 1 66.6,32Z" />
+</vector>

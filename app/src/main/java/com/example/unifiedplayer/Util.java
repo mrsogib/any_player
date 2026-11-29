@@ -1,6 +1,15 @@
 package com.example.unifiedplayer;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.AppOpsManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Process;
+import android.provider.Settings;
+import android.widget.Toast;
 import android.content.Context;
 import android.util.TypedValue;
 import java.util.Locale;
@@ -35,6 +44,40 @@ public class Util {
     public static String stripExt(String name) {
         int i = name.lastIndexOf('.');
         return i > 0 ? name.substring(0, i) : name;
+    }
+
+    /** True when the device supports picture-in-picture and the user has not blocked it for this app. */
+    public static boolean pipAllowed(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        if (!c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false;
+        try {
+            AppOpsManager ops = (AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
+            int mode = ops.checkOpNoThrow("android:picture_in_picture", Process.myUid(), c.getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    public static void askPip(final Activity a) {
+        if (Build.VERSION.SDK_INT < 26
+                || !a.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            Toast.makeText(a, "This phone does not support picture-in-picture", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(a).setTitle("Allow picture-in-picture")
+                .setMessage("Picture-in-picture is turned off for Any Player. Turn it on in the next screen. "
+                        + "Some phones call it \"Picture-in-picture\", \"Floating window\" or \"Display over other apps\".")
+                .setPositiveButton("Open settings", (d, w) -> {
+                    Uri pkg = Uri.parse("package:" + a.getPackageName());
+                    try {
+                        a.startActivity(new Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", pkg));
+                    } catch (Exception e) {
+                        try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)); }
+                        catch (Exception ignored) { }
+                    }
+                })
+                .setNegativeButton("Later", null).show();
     }
 
     public static int attr(Context c, int attrId) {

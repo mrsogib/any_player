@@ -187,6 +187,7 @@ public class SettingsActivity extends Activity {
                         sum[0].setText(labels[w]);
                         d.dismiss();
                         if (key.equals("theme")) recreate();
+                        if (key.equals("on_home") && values[w].equals("pip") && !Util.pipAllowed(this)) Util.askPip(this);
                     }).show();
         });
         list.addView(r);

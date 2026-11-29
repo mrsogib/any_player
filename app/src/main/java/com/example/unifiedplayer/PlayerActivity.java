@@ -29,6 +29,8 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.ImageButton;
 import android.view.Gravity;
@@ -82,12 +84,14 @@ public class PlayerActivity extends Activity {
     private long loopA = -1, loopB = -1;
     private int resizeIdx = 0;
     private float zoom = 1f;
-    private float volLevel, bright = -1f;
+    private float volLevel, bright = -1f, brightPos = -1f;
+    private boolean multiTouch;
     private int maxVol;
     private AudioManager am;
     private String orient = "video";
     private int gMode = 0;           // 0 none, 1 seek, 2 brightness, 3 volume, -1 ignored
     private long gStart, gTarget;
+    private float gLastRawY;
     private Runnable sleepRun;
     private boolean sleepAtEnd;
 
@@ -146,10 +150,24 @@ public class PlayerActivity extends Activity {
         findViewById(R.id.root_view).setOnApplyWindowInsetsListener((v, insets) -> {
             int l = insets.getSystemWindowInsetLeft(), t = insets.getSystemWindowInsetTop();
             int r = insets.getSystemWindowInsetRight(), bt = insets.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                android.view.DisplayCutout dc = insets.getDisplayCutout();
+                l = Math.max(l, dc.getSafeInsetLeft());
+                t = Math.max(t, dc.getSafeInsetTop());
+                r = Math.max(r, dc.getSafeInsetRight());
+                bt = Math.max(bt, dc.getSafeInsetBottom());
+            }
             topBar.setPadding(l + Util.dp(this, 8), t, r + Util.dp(this, 8), Util.dp(this, 24));
             bottomBar.setPadding(l + Util.dp(this, 16), Util.dp(this, 28), r + Util.dp(this, 16), bt + Util.dp(this, 8));
             return insets;
         });
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams wl = getWindow().getAttributes();
+            wl.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(wl);
+        }
         applySystemUi(true);
         registerReceiver(screenReceiver, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         handleIntent(getIntent());
@@ -238,7 +256,8 @@ public class PlayerActivity extends Activity {
         super.onUserLeaveHint();
         if ("pip".equals(Prefs.str("on_home", "play")) && player != null && service != null
                 && !service.released && player.getPlayWhenReady() && player.getVideoSize().width > 0) {
-            enterPip();
+            if (Util.pipAllowed(this)) enterPip();
+            else Toast.makeText(this, "Allow picture-in-picture for Any Player in Settings", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -253,7 +272,9 @@ public class PlayerActivity extends Activity {
             hideControls();
             enterPictureInPictureMode(new PictureInPictureParams.Builder()
                     .setAspectRatio(new Rational(w, hh)).build());
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            Toast.makeText(this, "Picture-in-picture failed", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration cfg) {
@@ -282,12 +303,24 @@ public class PlayerActivity extends Activity {
         if (hasFocus) applySystemUi(topBar.getVisibility() == View.VISIBLE);
     }
 
+    // The window always extends under the status/navigation bars (and the notch), so showing or
+    // hiding the bars never moves or resizes the video frame.
     private void applySystemUi(boolean show) {
-        int base = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-        int flags = show ? base : base | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (show) c.show(WindowInsets.Type.systemBars());
+                else c.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            int base = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            int flags = show ? base : base | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+        }
     }
 
     @Override public void onBackPressed() {
@@ -523,25 +556,32 @@ public class PlayerActivity extends Activity {
             }
             @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
                 if (locked || player == null || e1 == null) return false;
-                int w = Math.max(1, playerView.getWidth());
-                int hh = Math.max(1, playerView.getHeight());
+                // absolute screen coordinates: the video frame moving must never change the values
+                int w = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int hh = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                float rdy = gLastRawY - e2.getRawY();
+                gLastRawY = e2.getRawY();
                 if (gMode == 0) {
-                    if (Math.abs(e2.getX() - e1.getX()) > Math.abs(e2.getY() - e1.getY())) {
+                    if (Math.abs(e2.getRawX() - e1.getRawX()) > Math.abs(e2.getRawY() - e1.getRawY())) {
                         gMode = Prefs.bool("g_seek", true) ? 1 : -1;
                         gStart = player.getCurrentPosition();
-                    } else if (e1.getX() < w / 2f) gMode = Prefs.bool("g_brightness", true) ? 2 : -1;
-                    else gMode = Prefs.bool("g_volume", true) ? 3 : -1;
+                    } else {
+                        float fx = e1.getRawX() / w;
+                        if (fx >= 0.35f && fx <= 0.65f) gMode = -1;            // middle 30 %: no brightness/volume
+                        else if (fx < 0.35f) gMode = Prefs.bool("g_brightness", true) ? 2 : -1;
+                        else gMode = Prefs.bool("g_volume", true) ? 3 : -1;
+                    }
                 }
                 if (gMode == 1) {
-                    float dxTotal = e2.getX() - e1.getX();
+                    float dxTotal = e2.getRawX() - e1.getRawX();
                     long delta = (long) (dxTotal / w * Prefs.intStr("seek_swipe", 90) * 1000L);
                     long dur = Math.max(0, player.getDuration());
                     gTarget = Math.max(0, Math.min(gStart + delta, dur));
                     osd((delta >= 0 ? "+" : "-") + Util.time(Math.abs(delta)) + "\n" + Util.time(gTarget));
                 } else if (gMode == 2) {
-                    adjustBrightness(dy / hh);
+                    adjustBrightness(rdy / hh);
                 } else if (gMode == 3) {
-                    volLevel += dy * 100f / (hh * 0.8f);
+                    volLevel += rdy * 100f / (hh * 0.8f);
                     applyVolume();
                 }
                 return true;
@@ -557,12 +597,23 @@ public class PlayerActivity extends Activity {
             }
         });
         playerView.setOnTouchListener((v, ev) -> {
-            sg.onTouchEvent(ev);
-            if (!sg.isInProgress()) gd.onTouchEvent(ev);
             int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) { multiTouch = false; gLastRawY = ev.getRawY(); }
+            if (!multiTouch && (ev.getPointerCount() > 1 || a == MotionEvent.ACTION_POINTER_DOWN)) {
+                // a second finger touched: drop every one-finger gesture until all fingers are up
+                multiTouch = true;
+                gMode = -1;
+                MotionEvent c = MotionEvent.obtain(ev);
+                c.setAction(MotionEvent.ACTION_CANCEL);
+                gd.onTouchEvent(c);
+                c.recycle();
+            }
+            sg.onTouchEvent(ev);
+            if (!multiTouch && !sg.isInProgress()) gd.onTouchEvent(ev);
             if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                if (gMode == 1 && player != null) player.seekTo(gTarget);
+                if (gMode == 1 && !multiTouch && player != null) player.seekTo(gTarget);
                 gMode = 0;
+                multiTouch = false;
             }
             return true;
         });
@@ -573,20 +624,25 @@ public class PlayerActivity extends Activity {
         if (sv != null) { sv.setScaleX(zoom); sv.setScaleY(zoom); }
     }
 
+    // Brightness: lowest 0.5 %, finer steps near the dark end (position squared).
     private void adjustBrightness(float delta) {
-        if (bright < 0) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            if (lp.screenBrightness >= 0) bright = lp.screenBrightness;
+        if (brightPos < 0) {
+            float b;
+            WindowManager.LayoutParams lp0 = getWindow().getAttributes();
+            if (lp0.screenBrightness >= 0) b = lp0.screenBrightness;
             else {
-                try { bright = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f; }
-                catch (Exception e) { bright = 0.5f; }
+                try { b = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f; }
+                catch (Exception e) { b = 0.5f; }
             }
+            brightPos = (float) Math.sqrt(Math.max(0f, (b - 0.005f) / 0.995f));
         }
-        bright = Math.max(0.01f, Math.min(1f, bright + delta));
+        brightPos = Math.max(0f, Math.min(1f, brightPos + delta));
+        bright = 0.005f + 0.995f * brightPos * brightPos;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = bright;
         getWindow().setAttributes(lp);
-        osd("Brightness " + Math.round(bright * 100) + "%");
+        float pct = bright * 100f;
+        osd("Brightness " + (pct < 10f ? String.format(Locale.US, "%.1f", pct) : String.valueOf(Math.round(pct))) + "%");
     }
 
     private void applyVolume() {

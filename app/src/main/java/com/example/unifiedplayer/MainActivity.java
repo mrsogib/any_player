@@ -136,7 +136,24 @@ public class MainActivity extends Activity {
             return true;
         });
 
+        restoreNav();
         askPermissions();
+    }
+
+    // remember the folder the user was in, so coming back from the player shows it again
+    private void saveNav() {
+        List<String> chain = new ArrayList<>(nav);
+        Collections.reverse(chain);
+        Prefs.putStr("nav_stack", TextUtils.join("\n", chain));
+        Prefs.putStr("nav_time", String.valueOf(System.currentTimeMillis()));
+    }
+
+    private void restoreNav() {
+        String saved = Prefs.str("nav_stack", "");
+        long t = 0;
+        try { t = Long.parseLong(Prefs.str("nav_time", "0")); } catch (Exception ignored) { }
+        if (saved.isEmpty() || System.currentTimeMillis() - t > 30 * 60 * 1000L) return;
+        for (String p : saved.split("\n")) if (!p.isEmpty()) nav.push(p);
     }
 
     @Override protected void onResume() {
@@ -198,6 +215,14 @@ public class MainActivity extends Activity {
                 all.clear();
                 all.addAll(list);
                 loaded = true;
+                String cur = nav.peek();
+                if (cur != null) {
+                    boolean any = false;
+                    for (MediaFile f : all) {
+                        if (f.folder.equals(cur) || f.folder.startsWith(cur + "/")) { any = true; break; }
+                    }
+                    if (!any) nav.clear();
+                }
                 rebuild();
                 pull.setRefreshing(false);
             });
@@ -400,6 +425,7 @@ public class MainActivity extends Activity {
             }
         }
 
+        saveNav();
         refreshBar();
         if (rows.isEmpty()) {
             emptyView.setVisibility(View.VISIBLE);
@@ -455,6 +481,12 @@ public class MainActivity extends Activity {
     // ----------------------------------------------------------------- play
 
     private void playFrom(MediaFile f) {
+        if (PlaybackService.alive && f.path.equals(PlaybackService.nowPlaying)) {
+            Intent i = new Intent(this, PlayerActivity.class);
+            i.putExtra("resume", true);
+            startActivity(i);
+            return;
+        }
         List<MediaFile> files = new ArrayList<>();
         int start = 0;
         for (Row r : rows) {

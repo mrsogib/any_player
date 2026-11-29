@@ -46,6 +46,10 @@ public class PlaybackService extends Service {
     private final IBinder binder = new LocalBinder();
     private final Handler h = new Handler(Looper.getMainLooper());
 
+    public static volatile String nowPlaying;
+    public static volatile boolean alive;
+    private int bindCount;
+
     public ExoPlayer exo;
     public Player control;            // wrapper: play/pause go through fade in/out
     public boolean backgroundMode;
@@ -58,6 +62,7 @@ public class PlaybackService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        alive = true;
         Prefs.init(this);
         createChannel();
         buildPlayer();
@@ -94,6 +99,11 @@ public class PlaybackService extends Service {
                         && exo.getPlayWhenReady() && fadeMs() > 0) {
                     rampVol = 0f;
                     beginRamp(1f, null);
+                }
+            }
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_ENDED && exo.getRepeatMode() == Player.REPEAT_MODE_OFF) {
+                    h.postDelayed(endCheck, 400);
                 }
             }
             @Override public void onIsPlayingChanged(boolean playing) {
@@ -403,6 +413,7 @@ public class PlaybackService extends Service {
 
     private void touchPlayed(String id) {
         if (id == null) return;
+        nowPlaying = id;
         Prefs.setPlayedAt(id, System.currentTimeMillis());
         if (id.startsWith("/")) Prefs.putStr("last_path", id);
     }
@@ -429,6 +440,8 @@ public class PlaybackService extends Service {
         if (released) return;
         saveNow();
         released = true;
+        alive = false;
+        nowPlaying = null;
         cancelFade();
         h.removeCallbacksAndMessages(null);
         if (nm != null) nm.setPlayer(null);
@@ -446,6 +459,8 @@ public class PlaybackService extends Service {
     }
 
     @Override public void onDestroy() {
+        alive = false;
+        nowPlaying = null;
         if (!released) {
             saveNow();
             released = true;
@@ -457,5 +472,18 @@ public class PlaybackService extends Service {
         super.onDestroy();
     }
 
-    @Override public IBinder onBind(Intent intent) { return binder; }
+    // when everything has played and no player screen is open, stop instead of leaving an empty player
+    private final Runnable endCheck = new Runnable() {
+        @Override public void run() {
+            if (!released && bindCount <= 0 && exo.getPlaybackState() == Player.STATE_ENDED) stopAll();
+        }
+    };
+
+    @Override public IBinder onBind(Intent intent) { bindCount++; return binder; }
+
+    @Override public boolean onUnbind(Intent intent) {
+        bindCount--;
+        if (!released && bindCount <= 0 && exo.getPlaybackState() == Player.STATE_ENDED) stopAll();
+        return false;
+    }
 }

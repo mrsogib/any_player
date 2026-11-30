@@ -361,6 +361,24 @@ public class MainActivity extends Activity {
         for (MediaFile f : here) files.add(fileRow(f));
     }
 
+    // folders the user added to the home screen (long-press a folder)
+    private List<Row> pinnedRows(List<MediaFile> src) {
+        List<Row> out = new ArrayList<>();
+        for (String p : Prefs.set("home_folders")) {
+            String prefix = p + "/";
+            List<MediaFile> inside = new ArrayList<>();
+            for (MediaFile f : src) if (f.folder.equals(p) || f.folder.startsWith(prefix)) inside.add(f);
+            if (!inside.isEmpty()) out.add(folderRow(p, Util.lastSeg(p), inside));
+        }
+        sortFolders(out);
+        return out;
+    }
+
+    private boolean underPinned(String cur) {
+        for (String p : Prefs.set("home_folders")) if (cur.equals(p) || cur.startsWith(p + "/")) return true;
+        return false;
+    }
+
     private void rebuild() {
         rows.clear();
         List<MediaFile> src = visible();
@@ -375,7 +393,6 @@ public class MainActivity extends Activity {
             for (MediaFile f : hits) rows.add(fileRow(f));
         } else if (cur == null) {
             List<Row> folders = new ArrayList<>();
-            List<Row> files = new ArrayList<>();
             if (mode.equals("flat")) {
                 LinkedHashMap<String, List<MediaFile>> map = new LinkedHashMap<>();
                 for (MediaFile f : src) {
@@ -385,7 +402,7 @@ public class MainActivity extends Activity {
                 }
                 for (Map.Entry<String, List<MediaFile>> e : map.entrySet())
                     folders.add(folderRow(e.getKey(), Util.lastSeg(e.getKey()), e.getValue()));
-            } else if (mode.equals("tree")) {
+            } else {
                 LinkedHashMap<String, List<MediaFile>> map = new LinkedHashMap<>();
                 for (MediaFile f : src) {
                     String root = rootOf(f.folder);
@@ -395,20 +412,16 @@ public class MainActivity extends Activity {
                 }
                 for (Map.Entry<String, List<MediaFile>> e : map.entrySet())
                     folders.add(folderRow(e.getKey(), rootLabel(e.getKey()), e.getValue()));
-            } else {
-                Set<String> seen = new HashSet<>();
-                for (String p : Prefs.set("home_folders")) {
-                    List<Row> f1 = new ArrayList<>();
-                    List<Row> f2 = new ArrayList<>();
-                    levelRows(f1, f2, src, p);
-                    for (Row r : f1) if (seen.add(r.path)) folders.add(r);
-                    files.addAll(f2);
-                }
             }
             sortFolders(folders);
+            List<Row> pins = pinnedRows(src);
+            if (!pins.isEmpty()) {
+                rows.add(headerRow("Home folders"));
+                rows.addAll(pins);
+                rows.add(headerRow(mode.equals("flat") ? "All folders" : "Storage"));
+            }
             rows.addAll(folders);
-            rows.addAll(files);
-        } else if (mode.equals("flat")) {
+        } else if (mode.equals("flat") && !underPinned(cur)) {
             List<MediaFile> here = new ArrayList<>();
             for (MediaFile f : src) if (f.folder.equals(cur)) here.add(f);
             Collections.sort(here, fileComparator());
@@ -430,8 +443,6 @@ public class MainActivity extends Activity {
         if (rows.isEmpty()) {
             emptyView.setVisibility(View.VISIBLE);
             if (!hasMediaPerm()) emptyView.setText("Allow media access to see your videos");
-            else if (mode.equals("pinned") && cur == null && query.isEmpty())
-                emptyView.setText("No home folders chosen.\nView icon → Choose home folders");
             else emptyView.setText("Nothing here");
         } else emptyView.setVisibility(View.GONE);
         adapter.notifyDataSetChanged();
@@ -713,7 +724,7 @@ public class MainActivity extends Activity {
 
     private void folderMenu(final Row r) {
         final boolean pinned = Prefs.set("home_folders").contains(r.path);
-        final String[] items = {"Hide folder", pinned ? "Remove from home folders" : "Add to home folders"};
+        final String[] items = {"Hide folder", pinned ? "Remove from home screen" : "Add to home screen"};
         new AlertDialog.Builder(this).setTitle(r.title).setItems(items, (d, w) -> {
             if (w == 0) {
                 Set<String> s = Prefs.set("hidden_folders");
@@ -724,43 +735,10 @@ public class MainActivity extends Activity {
                 Set<String> s = Prefs.set("home_folders");
                 if (pinned) s.remove(r.path); else s.add(r.path);
                 Prefs.putSet("home_folders", s);
+                Toast.makeText(this, pinned ? "Removed from home screen" : "Added to home screen", Toast.LENGTH_SHORT).show();
             }
             rebuild();
         }).show();
-    }
-
-    private void chooseHomeFolders() {
-        TreeSet<String> cand = new TreeSet<>();
-        for (MediaFile f : visible()) {
-            String root = rootOf(f.folder);
-            String p = f.folder;
-            while (p != null && p.length() > root.length()) {
-                cand.add(p);
-                int i = p.lastIndexOf('/');
-                p = i > 0 ? p.substring(0, i) : null;
-            }
-        }
-        final List<String> paths = new ArrayList<>(cand);
-        if (paths.isEmpty()) { Toast.makeText(this, "No folders yet", Toast.LENGTH_SHORT).show(); return; }
-        final Set<String> cur = Prefs.set("home_folders");
-        final String[] labels = new String[paths.size()];
-        final boolean[] checked = new boolean[paths.size()];
-        for (int i = 0; i < paths.size(); i++) {
-            String p = paths.get(i);
-            String root = rootOf(p);
-            labels[i] = (root.equals("/storage/emulated/0") ? "" : rootLabel(root) + ": ") + p.substring(root.length() + 1);
-            checked[i] = cur.contains(p);
-        }
-        new AlertDialog.Builder(this).setTitle("Home folders")
-                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
-                .setPositiveButton("OK", (d, w) -> {
-                    Set<String> s = new HashSet<>();
-                    for (int i = 0; i < paths.size(); i++) if (checked[i]) s.add(paths.get(i));
-                    Prefs.putSet("home_folders", s);
-                    Prefs.putStr("home_mode", "pinned");
-                    nav.clear();
-                    rebuild();
-                }).setNegativeButton("Cancel", null).show();
     }
 
     // ---------------------------------------------------------- file actions

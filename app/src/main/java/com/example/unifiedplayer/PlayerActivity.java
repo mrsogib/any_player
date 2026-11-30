@@ -666,9 +666,16 @@ public class PlayerActivity extends Activity {
         final ScaleGestureDetector sg = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector d) {
                 if (locked || !Prefs.bool("g_zoom", true)) return false;
-                zoom = Math.max(0.5f, Math.min(4f, zoom * d.getScaleFactor()));
+                float[] bf = baseFrame();
+                if (bf == null) return false;
+                // smallest: the frame keeps at least a quarter of the screen width (or height, whichever
+                // is reached first for a differently shaped video); largest: no limit (40x only stops a crash)
+                float minZoom = Math.min(1f, Math.min((playerView.getWidth() / 4f) / bf[0],
+                        (playerView.getHeight() / 4f) / bf[1]));
+                zoom = Math.max(minZoom, Math.min(40f, zoom * d.getScaleFactor()));
                 applyZoom();
-                osd("Zoom " + Math.round(zoom * 100) + "%");
+                float abs = bf[2] * zoom;                       // screen pixels per video pixel
+                osd("Zoom " + Math.round(abs * abs * 100f) + "%");   // percentage of the video's pixel AREA
                 return true;
             }
         });
@@ -693,6 +700,24 @@ public class PlayerActivity extends Activity {
             }
             return true;
         });
+    }
+
+    // Displayed frame size at zoom 1 for the current preset: {width px, height px, linear screen-px per video-px}
+    private float[] baseFrame() {
+        if (player == null) return null;
+        VideoSize vs = player.getVideoSize();
+        if (vs.width <= 0 || vs.height <= 0) return null;
+        float vw = vs.width * (vs.pixelWidthHeightRatio > 0 ? vs.pixelWidthHeightRatio : 1f), vh = vs.height;
+        if (vs.unappliedRotationDegrees % 180 != 0) { float t = vw; vw = vh; vh = t; }
+        float pw = playerView.getWidth(), ph = playerView.getHeight();
+        if (pw <= 0 || ph <= 0) return null;
+        float fit = Math.min(pw / vw, ph / vh);
+        float sx, sy;
+        if (resizeIdx == 1) sx = sy = Math.max(pw / vw, ph / vh);        // crop
+        else if (resizeIdx == 2) { sx = pw / vw; sy = ph / vh; }         // stretch
+        else if (resizeIdx == PRESET_100) sx = sy = fit > 1f ? 1f : fit; // 100 %
+        else sx = sy = fit;                                              // fit
+        return new float[]{vw * sx, vh * sy, (float) Math.sqrt(sx * sy)};
     }
 
     // scale that makes the video fill the view in "fit" mode (screen pixels per video pixel)

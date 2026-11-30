@@ -88,7 +88,10 @@ public class SettingsActivity extends Activity {
                 toggle("show_hidden", "Show hidden folders", false);
                 break;
             case "Player":
-                toggle("auto_next", "Play next automatically", true);
+                choice("resume_mode", "Resume playback",
+                        new String[]{"Smart (ask only after the app was closed)", "Always ask", "Always resume", "Always start from the beginning"},
+                        new String[]{"smart", "ask", "resume", "start"}, "smart");
+                toggle("auto_next", "Play next automatically (when tapping a single file)", true);
                 toggle("keep_on", "Keep screen on while playing", true);
                 choice("orientation", "Screen orientation",
                         new String[]{"Auto (follow video)", "Auto-rotate", "Landscape", "Portrait"},

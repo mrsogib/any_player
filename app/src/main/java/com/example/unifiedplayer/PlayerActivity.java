@@ -61,11 +61,12 @@ import java.util.Locale;
 
 public class PlayerActivity extends Activity {
     private static final int REQ_SUB = 11;
+    // presets: fit, crop, stretch, 100 % (1 video pixel = 1 screen pixel; falls back to fit if larger than the screen)
     private static final int[] RESIZE = {
-            AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,
-            AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT, AspectRatioFrameLayout.RESIZE_MODE_FILL,
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM};
-    private static final String[] RESIZE_NAMES = {"Fit to screen", "Fit to width", "Fit to height", "Stretch", "Crop"};
+            AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+            AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_FIT};
+    private static final String[] RESIZE_NAMES = {"Fit to screen", "Crop to screen", "Stretch to screen", "100%"};
+    private static final int PRESET_100 = 3;
     private static final String[] ORIENT = {"video", "sensor", "landscape", "portrait"};
     private static final String[] ORIENT_NAMES = {"Auto (follow video)", "Auto-rotate", "Landscape", "Portrait"};
 
@@ -77,6 +78,7 @@ public class PlayerActivity extends Activity {
     private ImageButton btnPlay, btnLock, btnUnlock;
     private TextView titleView, timeCur, timeTotal, osd, audioHint, speedChip, abView;
     private LinearLayout shortcutRow;
+    private ImageButton bgBtn;
     private SeekBar seek;
     private final Handler h = new Handler(Looper.getMainLooper());
 
@@ -239,7 +241,7 @@ public class PlayerActivity extends Activity {
             } else {
                 String home = Prefs.str("on_home", "play");
                 boolean keep;
-                if (service.backgroundMode) keep = true;
+                if (service.backgroundMode || PlaybackService.bgAllowed) keep = true;
                 else if (screenOff) keep = "play".equals(Prefs.str("on_screen_off", "play"));
                 else keep = "play".equals(home) || "pip".equals(home);
                 if (!keep) player.pause();
@@ -325,7 +327,7 @@ public class PlayerActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (locked) { osd("Locked"); return; }
-        if ("background".equals(Prefs.str("on_exit", "stop")) && service != null
+        if (("background".equals(Prefs.str("on_exit", "stop")) || PlaybackService.bgAllowed) && service != null
                 && player != null && player.getPlayWhenReady()) {
             service.backgroundMode = true;
             Toast.makeText(this, "Playing in background", Toast.LENGTH_SHORT).show();
@@ -366,6 +368,7 @@ public class PlayerActivity extends Activity {
         player.addListener(listener);
         applySubtitleStyle();
         playerView.setResizeMode(RESIZE[resizeIdx]);
+        applyZoom();
         updatePlayIcon();
         updateTitle();
         updateSpeedChip();
@@ -393,6 +396,7 @@ public class PlayerActivity extends Activity {
         }
         @Override public void onVideoSizeChanged(VideoSize vs) {
             if ("video".equals(orient)) applyOrientation(vs);
+            applyZoom();
         }
         @Override public void onTracksChanged(Tracks tracks) {
             boolean hasVideo = false;
@@ -402,7 +406,25 @@ public class PlayerActivity extends Activity {
             audioHint.setVisibility(hasVideo ? View.GONE : View.VISIBLE);
         }
         @Override public void onPlayerError(PlaybackException e) {
-            Toast.makeText(PlayerActivity.this, "Can't play: " + e.getErrorCodeName(), Toast.LENGTH_LONG).show();
+            String msg;
+            int c = e.errorCode;
+            if (c == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                    || c == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
+                msg = "Can't reach the server. Check your internet connection.";
+            else if (c == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+                msg = "The server refused this link (it may need a login or may have expired).";
+            else if (c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                    || c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                    || c == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+                    || c == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED)
+                msg = "This link is not a playable video file (it may be a web page).";
+            else if (c == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                    || c == PlaybackException.ERROR_CODE_DECODING_FAILED
+                    || c == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                    || c == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES)
+                msg = "This phone can't decode this video or audio format.";
+            else msg = "Can't play: " + e.getErrorCodeName();
+            Toast.makeText(PlayerActivity.this, msg, Toast.LENGTH_LONG).show();
         }
     };
 
@@ -501,7 +523,8 @@ public class PlayerActivity extends Activity {
             resizeIdx = (resizeIdx + 1) % RESIZE.length;
             playerView.setResizeMode(RESIZE[resizeIdx]);
             zoom = 1f; applyZoom();
-            osd(RESIZE_NAMES[resizeIdx]);
+            osd(resizeIdx == PRESET_100 && fitScale() <= 1f
+                    ? "100% is larger than the screen: fit to screen" : RESIZE_NAMES[resizeIdx]);
             showControls();
         });
         findViewById(R.id.btn_rotate).setOnClickListener(v -> {
@@ -512,20 +535,67 @@ public class PlayerActivity extends Activity {
             osd(land ? "Portrait" : "Landscape");
             showControls();
         });
+        playerView.addOnLayoutChangeListener((view, nl, nt, nr, nb, ol, ot, orr, ob) -> {
+            if (resizeIdx == PRESET_100 && (nr - nl != orr - ol || nb - nt != ob - ot)) applyZoom();
+        });
         findViewById(R.id.btn_audio).setOnClickListener(v -> trackDialog(C.TRACK_TYPE_AUDIO));
         findViewById(R.id.btn_sub).setOnClickListener(v -> trackDialog(C.TRACK_TYPE_TEXT));
         findViewById(R.id.btn_more).setOnClickListener(this::showMenu);
 
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar sb, int p, boolean user) {
-                if (user) timeCur.setText(Util.time(p));
+        // Timeline: put a finger anywhere on the slider and slide. The position moves relative to the
+        // finger (no jump to where you touched). Slide the finger upward for finer, slower scrubbing.
+        // A quick tap still jumps to the tapped point.
+        final float density = getResources().getDisplayMetrics().density;
+        final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        final float[] st = new float[4];   // 0 position ms, 1 last raw x, 2 down raw x, 3 down raw y
+        final boolean[] moved = new boolean[1];
+        seek.setOnTouchListener((v, ev) -> {
+            if (player == null) return true;
+            long dur = Math.max(0, player.getDuration());
+            int trackW = Math.max(1, seek.getWidth() - seek.getPaddingLeft() - seek.getPaddingRight());
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragging = true;
+                    moved[0] = false;
+                    st[0] = player.getCurrentPosition();
+                    st[1] = ev.getRawX();
+                    st[2] = ev.getRawX();
+                    st[3] = ev.getRawY();
+                    h.removeCallbacks(hideRun);
+                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = ev.getRawX() - st[1];
+                    st[1] = ev.getRawX();
+                    if (!moved[0] && Math.abs(ev.getRawX() - st[2]) > slop) moved[0] = true;
+                    if (moved[0]) {
+                        float up = Math.max(0f, st[3] - ev.getRawY());
+                        float factor = 1f / (1f + up / (40f * density));
+                        st[0] = Math.max(0f, Math.min((float) dur, st[0] + dx / trackW * dur * factor));
+                        seek.setMax((int) dur);
+                        seek.setProgress((int) st[0]);
+                        timeCur.setText(Util.time((long) st[0]));
+                        osd(Util.time((long) st[0]) + (factor < 0.95f
+                                ? "\nfine scrub x" + String.format(Locale.US, "%.2f", factor) : ""));
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    dragging = false;
+                    if (!moved[0]) {
+                        float f = (ev.getX() - seek.getPaddingLeft()) / trackW;
+                        st[0] = Math.max(0f, Math.min(1f, f)) * dur;
+                    }
+                    player.seekTo((long) st[0]);
+                    seek.setProgress((int) st[0]);
+                    showControls();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    showControls();
+                    return true;
             }
-            @Override public void onStartTrackingTouch(SeekBar sb) { dragging = true; h.removeCallbacks(hideRun); }
-            @Override public void onStopTrackingTouch(SeekBar sb) {
-                dragging = false;
-                if (player != null) player.seekTo(sb.getProgress());
-                showControls();
-            }
+            return true;
         });
     }
 
@@ -546,6 +616,12 @@ public class PlayerActivity extends Activity {
     private void setupGestures() {
         final GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                if (locked || player == null) return true;
+                togglePlay();
+                osd(service != null && service.wantsPlay() ? "Play" : "Pause");
+                return true;
+            }
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
                 if (locked) {
                     btnUnlock.setVisibility(View.VISIBLE);
@@ -619,9 +695,28 @@ public class PlayerActivity extends Activity {
         });
     }
 
+    // scale that makes the video fill the view in "fit" mode (screen pixels per video pixel)
+    private float fitScale() {
+        if (player == null) return 0f;
+        VideoSize vs = player.getVideoSize();
+        if (vs.width <= 0 || vs.height <= 0) return 0f;
+        float vw = vs.width * (vs.pixelWidthHeightRatio > 0 ? vs.pixelWidthHeightRatio : 1f), vh = vs.height;
+        if (vs.unappliedRotationDegrees % 180 != 0) { float t = vw; vw = vh; vh = t; }
+        float pw = playerView.getWidth(), ph = playerView.getHeight();
+        if (pw <= 0 || ph <= 0) return 0f;
+        return Math.min(pw / vw, ph / vh);
+    }
+
     private void applyZoom() {
         View sv = playerView.getVideoSurfaceView();
-        if (sv != null) { sv.setScaleX(zoom); sv.setScaleY(zoom); }
+        if (sv == null) return;
+        float f = zoom;
+        if (resizeIdx == PRESET_100) {
+            float fit = fitScale();
+            if (fit > 1f) f *= 1f / fit;      // shrink the fitted frame down to its real pixel size
+        }
+        sv.setScaleX(f);
+        sv.setScaleY(f);
     }
 
     // Brightness: lowest 0.5 %, finer steps near the dark end (position squared).
@@ -702,6 +797,7 @@ public class PlayerActivity extends Activity {
         shortcutRow.removeAllViews();
         speedChip = null;
         abView = null;
+        bgBtn = null;
         String saved = "," + Prefs.str("shortcuts", "timer,ab,speed") + ",";
         for (int i = 0; i < SC_KEYS.length; i++) {
             if (!saved.contains("," + SC_KEYS[i] + ",")) continue;
@@ -728,6 +824,7 @@ public class PlayerActivity extends Activity {
                 ib.setImageResource(SC_ICON[i]);
                 ib.setColorFilter(Color.WHITE);
                 ib.setBackgroundResource(0);
+                if (SC_KEYS[i].equals("bg")) bgBtn = ib;
                 v = ib;
             }
             v.setOnClickListener(x -> { runAction(action); showControls(); });
@@ -737,6 +834,7 @@ public class PlayerActivity extends Activity {
         }
         updateSpeedChip();
         updateAbChip();
+        updateBgBtn();
     }
 
     private void updateSpeedChip() {
@@ -769,11 +867,15 @@ public class PlayerActivity extends Activity {
                 }).setNegativeButton("Cancel", null).show();
     }
 
+    // The button only allows background play for the rest of this app session; the player stays open.
     private void goBackground() {
-        if (service == null) return;
-        service.backgroundMode = true;
-        Toast.makeText(this, "Playing in background", Toast.LENGTH_SHORT).show();
-        finish();
+        PlaybackService.bgAllowed = !PlaybackService.bgAllowed;
+        osd(PlaybackService.bgAllowed ? "Background play allowed" : "Background play off");
+        updateBgBtn();
+    }
+
+    private void updateBgBtn() {
+        if (bgBtn != null) bgBtn.setColorFilter(PlaybackService.bgAllowed ? 0xFF81C784 : Color.WHITE);
     }
 
     private void cycleRepeat() {

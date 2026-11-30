@@ -487,6 +487,13 @@ public class MainActivity extends Activity {
             startActivity(i);
             return;
         }
+        if (!Prefs.bool("auto_next", true)) {
+            // "play next automatically" off: a single tap plays only this file, then returns to the list
+            List<MediaFile> one = new ArrayList<>();
+            one.add(f);
+            startPlayer(one, 0);
+            return;
+        }
         List<MediaFile> files = new ArrayList<>();
         int start = 0;
         for (Row r : rows) {
@@ -662,13 +669,35 @@ public class MainActivity extends Activity {
             String raw = et.getText().toString().trim();
             if (raw.isEmpty()) return;
             final String link = raw.contains("://") ? raw : "https://" + raw;
-            saveRecent(link);
+            if (isPageLink(link)) {
+                new AlertDialog.Builder(this).setTitle("This is a web page link")
+                        .setMessage("YouTube, Facebook and similar sites do not give a playable video file at this address, "
+                                + "so Any Player cannot open them. Use a direct video link (usually ending in .mp4, .mkv, .m3u8 or .mpd).")
+                        .setPositiveButton("Try anyway", (d2, w2) -> { dlg.dismiss(); playLink(link); })
+                        .setNegativeButton("Cancel", null).show();
+                return;
+            }
             dlg.dismiss();
-            Uri uri = Uri.parse(link);
-            String name = uri.getLastPathSegment() != null ? uri.getLastPathSegment() : link;
-            PlayQueue.setSingle(link, null, name);
-            startActivity(new Intent(this, PlayerActivity.class));
+            playLink(link);
         });
+    }
+
+    private boolean isPageLink(String link) {
+        String host = Uri.parse(link).getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.US);
+        String[] sites = {"youtube.com", "youtu.be", "facebook.com", "fb.watch", "fb.com", "instagram.com",
+                "tiktok.com", "twitter.com", "x.com", "vimeo.com", "dailymotion.com", "twitch.tv"};
+        for (String s : sites) if (host.equals(s) || host.endsWith("." + s)) return true;
+        return false;
+    }
+
+    private void playLink(String link) {
+        saveRecent(link);
+        Uri uri = Uri.parse(link);
+        String name = uri.getLastPathSegment() != null ? uri.getLastPathSegment() : link;
+        PlayQueue.setSingle(link, null, name);
+        startActivity(new Intent(this, PlayerActivity.class));
     }
 
     private void saveRecent(String link) {

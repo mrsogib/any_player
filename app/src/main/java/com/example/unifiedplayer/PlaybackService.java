@@ -47,6 +47,8 @@ public class PlaybackService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
 
     public static volatile String nowPlaying;
+    public static volatile boolean bgAllowed;                    // set by the 'play in background' button, lasts for the app session
+    public static final java.util.Set<String> sessionPlayed = new java.util.HashSet<>();
     public static volatile boolean alive;
     private int bindCount;
 
@@ -87,7 +89,6 @@ public class PlaybackService extends Service {
         exo.setWakeMode(C.WAKE_MODE_NETWORK);
         exo.setSeekParameters("exact".equals(Prefs.str("seek_mode", "fast"))
                 ? SeekParameters.EXACT : SeekParameters.CLOSEST_SYNC);
-        exo.setPauseAtEndOfMediaItems(!Prefs.bool("auto_next", true));
         exo.addListener(new Player.Listener() {
             @Override public void onAudioSessionIdChanged(int audioSessionId) {
                 releaseEnhancer();
@@ -171,8 +172,18 @@ public class PlaybackService extends Service {
         int start = Math.max(0, Math.min(PlayQueue.start, items.size() - 1));
         String id = items.get(start).mediaId;
         long p = Prefs.getPos(id), d = Prefs.getDur(id);
-        pendingResume = (p > 3000 && (d <= 0 || p < d - 5000)) ? p : 0;
-        exo.setMediaItems(items, start, 0);
+        boolean resumable = p > 3000 && (d <= 0 || p < d - 5000);
+        // resume_mode: smart = ask only if this file was not played since the app was opened
+        String mode = Prefs.str("resume_mode", "smart");
+        long startPos = 0;
+        pendingResume = 0;
+        if (resumable) {
+            if (mode.equals("resume")) startPos = p;
+            else if (mode.equals("start")) startPos = 0;
+            else if (mode.equals("smart") && sessionPlayed.contains(id)) startPos = p;
+            else pendingResume = p;                       // ask
+        }
+        exo.setMediaItems(items, start, startPos);
         exo.prepare();
         touchPlayed(id);
         if (pendingResume > 0) {
@@ -401,7 +412,6 @@ public class PlaybackService extends Service {
         if (released) return;
         exo.setSeekParameters("exact".equals(Prefs.str("seek_mode", "fast"))
                 ? SeekParameters.EXACT : SeekParameters.CLOSEST_SYNC);
-        exo.setPauseAtEndOfMediaItems(!Prefs.bool("auto_next", true));
         exo.setHandleAudioBecomingNoisy(Prefs.bool("headset_pause", true));
     }
 
@@ -414,6 +424,7 @@ public class PlaybackService extends Service {
     private void touchPlayed(String id) {
         if (id == null) return;
         nowPlaying = id;
+        sessionPlayed.add(id);
         Prefs.setPlayedAt(id, System.currentTimeMillis());
         if (id.startsWith("/")) Prefs.putStr("last_path", id);
     }

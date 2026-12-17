@@ -134,6 +134,7 @@ class FolderPickerActivity : Activity() {
         root.addView(addBtn, blp)
 
         setContentView(root)
+        Util.applySystemBars(this) // dark / light system bar buttons follow the app theme
         show(null, null)
     }
 

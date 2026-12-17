@@ -87,6 +87,7 @@ class MainActivity : Activity() {
         Util.applyTheme(this)
         super.onCreate(b)
         setContentView(R.layout.activity_main)
+        Util.applySystemBars(this) // dark / light system bar buttons follow the app theme
         listView = findViewById(R.id.list)
         titleView = findViewById(R.id.title)
         emptyView = findViewById(R.id.empty)

@@ -153,6 +153,7 @@ class FoldersActivity : Activity() {
         btnHide.setOnClickListener { applyRule(FolderRules.HIDE) }
 
         setContentView(root)
+        Util.applySystemBars(this) // dark / light system bar buttons follow the app theme
         reload()
         // The saved list is already fresh (every change on this page rescans). Scan here only if nothing was loaded yet.
         if (Library.all.isEmpty()) rescan()

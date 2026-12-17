@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -15,6 +16,7 @@ import android.os.Process
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
+import android.view.WindowInsetsController
 import android.widget.ListView
 import android.widget.Toast
 import java.text.DecimalFormat
@@ -110,6 +112,37 @@ object Util {
             "light" -> a.setTheme(R.style.Theme_AnyPlayer_Light)
             "amoled" -> a.setTheme(R.style.Theme_AnyPlayer_Amoled)
             else -> a.setTheme(R.style.Theme_AnyPlayer_Dark)
+        }
+    }
+
+
+    /**
+     * FIX (system navigation bar buttons stayed white in the light theme).
+     * Cause: the light theme only asked for dark STATUS bar icons (windowLightStatusBar). Nothing asked for dark
+     * NAVIGATION bar icons, so the phone kept drawing white buttons on the white bar.
+     * This must run AFTER setContentView (the window needs its decor view), so every themed screen calls it
+     * right after setContentView. It tells the phone: light theme -> dark icons, dark / AMOLED -> white icons.
+     *  - Android 11+ (API 30+): WindowInsetsController appearance flags.
+     *  - Android 8.0-10 (API 26-29): the SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR view flag.
+     *  - Android 7.x (API 24-25): dark nav icons do not exist there, so the light theme uses a dark bar
+     *    (white icons stay readable) instead of a white bar with invisible white icons.
+     */
+    @Suppress("DEPRECATION")
+    fun applySystemBars(a: Activity) {
+        val light = effectiveTheme(a) == "light"
+        val w = a.window
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            w.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
+        } else if (Build.VERSION.SDK_INT >= 26) {
+            val lightNav = 0x00000010 // View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR (API 26, named here as a constant)
+            var f = w.decorView.systemUiVisibility
+            f = if (light) f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or lightNav
+                else f and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and lightNav.inv()
+            w.decorView.systemUiVisibility = f
+        } else if (light) {
+            w.navigationBarColor = Color.BLACK
         }
     }
 

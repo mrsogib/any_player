@@ -7,11 +7,25 @@ Version numbers are unchanged (versionCode 2, versionName 2.0): treat this as th
 
 ## Build
 Same as before: push to GitHub, the Actions workflow builds the APK. Local: `./gradlew assembleDebug`.
-Gradle changes: Kotlin plugin 1.9.22 added (matches AGP 8.2.0), `jvmTarget 17`, and the compiler flag
+Gradle changes: Kotlin plugin added, `jvmTarget 17`, and the compiler flag
 `-opt-in=androidx.media3.common.util.UnstableApi` (Java only warned about Media3's unstable API, Kotlin refuses without it).
 
-> The Kotlin files were converted and written without a compiler available. If the first build shows an error,
-> send the log and it will be fixed.
+### Build tools update (old / outdated Gradle notice)
+GitHub Actions showed a notice that Gradle 8.4 was out of date. The three build tools were updated together, because
+they must match each other:
+
+| Tool | Before | Now | Where |
+|---|---|---|---|
+| Gradle | 8.4 | 8.13 | `.github/workflows/build.yml` |
+| Android Gradle Plugin | 8.2.0 | 8.13.2 | `build.gradle.kts` |
+| Kotlin plugin | 1.9.22 | 2.0.21 | `build.gradle.kts` |
+
+Also changed: `kotlinOptions { }` (deprecated in Kotlin 2.x) became `kotlin { compilerOptions { } }` in
+`app/build.gradle.kts`; same settings (JVM 17, Media3 opt-in). The app's own code, `compileSdk 34`, `targetSdk 34`,
+`minSdk 24` and the Media3 version are untouched. App version numbers are untouched (versionCode 2, versionName 2.0).
+AGP / Gradle **9.x** was not used on purpose: it changes how Kotlin is built in (project structure change), so it needs
+its own careful step. If a "newer Gradle available" notice still shows, that is why; it is only a notice.
+If this first build after the update fails, the error text tells which of the three tools to adjust.
 
 ## Source map (`app/src/main/java/com/example/unifiedplayer`)
 | File | Job |
@@ -19,7 +33,7 @@ Gradle changes: Kotlin plugin 1.9.22 added (matches AGP 8.2.0), `jvmTarget 17`, 
 | MainActivity | Media list (tree / folder view), search, selection, link play |
 | PlayerActivity, PlaybackService | Player screen and the service that owns ExoPlayer |
 | SettingsActivity | Settings |
-| **FoldersActivity** (new) | Folders page: tick boxes, strike-through, switch, Add / Remove / Show / Hide |
+| **FoldersActivity** (new) | Folders page: tick boxes, strike-through, Add / Remove / Show / Hide |
 | **FolderPickerActivity** (new) | Visual folder browser used by Add |
 | **FolderRules** (new) | Rules storage and "what is visible" logic |
 | **Library** (new) | MediaStore scan + file-system scan of chosen folders |
@@ -85,6 +99,17 @@ If the app ever saves files, they go to `AnyApps/AnyPlayer/`.
    Android may clear that folder when space is low; they are then made again.
 * A deleted file can stay in the list until the background scan of that start finishes (a second or so).
 * The Folders page no longer rescans every time it opens (each change on it rescans).
+
+## Navigation bar buttons in the light theme (fix)
+Problem: in the light theme the phone's bottom navigation buttons (back / home / recent) stayed white on a white bar,
+so they could not be seen. Cause: the light theme asked for dark *status bar* icons only; nothing asked for dark
+*navigation bar* icons.
+Fix: `Util.applySystemBars()` tells the phone to use dark icons in the light theme and white icons in Dark / AMOLED. It runs
+right after `setContentView` in MainActivity, SettingsActivity, FoldersActivity and FolderPickerActivity, so it follows
+the chosen theme (system / forced) and also after the theme is changed in Settings.
+* Android 11+: `WindowInsetsController` appearance flags. Android 8.0-10: `SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR`.
+* Android 7.x cannot draw dark navigation icons at all, so there the light theme uses a black bar (white icons stay visible).
+* The player screen is always dark (transparent bars, white icons), so it needs no change.
 
 ## Tap animation fix
 Cause: the ListView's own selector kept its press highlight on screen after the list content changed, so the

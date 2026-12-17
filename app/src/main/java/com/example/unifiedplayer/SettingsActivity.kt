@@ -53,6 +53,7 @@ class SettingsActivity : Activity() {
         sv.addView(list)
         root.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        Util.applySystemBars(this) // dark / light system bar buttons follow the app theme
 
         val c = cat
         if (c == null) buildTop() else buildCategory(c)

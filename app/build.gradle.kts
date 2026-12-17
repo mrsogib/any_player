@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -21,11 +23,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-        // Media3 marks most of its player API @UnstableApi. Java only warns about that, Kotlin refuses to
-        // compile without this opt-in. It is a compiler flag, not a dependency.
-        freeCompilerArgs += "-opt-in=androidx.media3.common.util.UnstableApi"
+}
+
+// BUILD TOOLS UPDATE: the old `kotlinOptions { }` block is deprecated in Kotlin 2.x; `compilerOptions` is its replacement.
+// Same two settings as before: JVM 17 and the Media3 @UnstableApi opt-in (a compiler flag, not a dependency).
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        freeCompilerArgs.add("-opt-in=androidx.media3.common.util.UnstableApi")
     }
 }
 

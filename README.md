@@ -62,11 +62,24 @@ put the file next to the video with the same name, or pick it in the player (Sub
 If the app ever saves files, they go to `AnyApps/AnyPlayer/`.
 
 ## Look and speed
-* Play button (bottom right): blue circle with a white symbol, visible on light and dark themes.
-* Popup menu (view menu): tighter rows and narrower, less empty space.
+* Play button (bottom right): blue circle, white triangle drawn 2x bigger than before (`ic_fab_play.xml`, 48dp inside the 64dp button).
+* Popup menu (view menu): its width is calculated from the longest label (an automatic width came out about 3x too wide), short labels ("Sort: title", "Ascending"),
+  smaller text and padding.
 * Settings lists have divider lines between rows, on the main page and inside each section.
-* Refresh speed: `.nomedia` is now checked only for folders that need it (each check is a slow storage call). With the
-  .nomedia switch on, refresh also walks the whole storage, which takes longer.
+
+### How refresh / start works, and why it is fast now
+1. **Start:** the last complete list (MediaStore files + files of added / Show folders, incl. `.nomedia` ones) is read from
+   `files/library_cache.bin` and shown at once. Before, the list lived in memory only, so after closing the app the
+   added folders showed nothing until a refresh (the folder scan had to run again from zero).
+2. **Background scan** (low priority thread): MediaStore query, then, only if needed, the file-system scan of added / Show
+   folders (and of the whole storage when the .nomedia switch is on). The result replaces the saved list and is saved again.
+3. **Remembered per-file details:** duration / resolution of folder-scanned files are read once (slow call) and kept in the
+   saved list, so the next scans only read NEW or changed files. Fewer storage calls per file and per folder; `.nomedia`
+   is checked only where needed.
+4. **Thumbnails** of files MediaStore does not know are kept as small JPEGs in the app's cache folder (`cache/thumbs`).
+   Android may clear that folder when space is low; they are then made again.
+* A deleted file can stay in the list until the background scan of that start finishes (a second or so).
+* The Folders page no longer rescans every time it opens (each change on it rescans).
 
 ## Tap animation fix
 Cause: the ListView's own selector kept its press highlight on screen after the list content changed, so the
@@ -85,7 +98,7 @@ when a row is recycled, and when a toolbar button is hidden (`setVis` in MainAct
 * Navigation inside a folder that was just hidden / removed returns to the top instead of showing an empty list.
 
 ## Icon
-Adaptive icon (symbol size: 52.5% of the visible width): the launcher fills its whole shape with the blue gradient (no white plate around it) and the
-play + pause symbol is centred, 52.5% of the visible icon width (75% of the earlier size). Files: `res/drawable/ic_launcher_background.xml`,
-`ic_launcher_foreground.xml`, `res/mipmap-anydpi-v26/ic_launcher.xml`; `res/mipmap-anydpi/ic_launcher.xml` is the
-plain version for Android 7.0-7.1.
+Adaptive icon: the launcher fills its whole shape with the blue gradient (no white plate around it). The play + pause
+symbol is centred, 90% of its previous size (about 47% of the visible width), and the gap between the triangle and the
+bar is as wide as the bar. Files: `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`,
+`res/mipmap-anydpi-v26/ic_launcher.xml`; `res/mipmap-anydpi/ic_launcher.xml` is the plain version for Android 7.0-7.1.

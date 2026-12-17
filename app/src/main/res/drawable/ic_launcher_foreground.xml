@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Adaptive icon foreground: play + pause symbol in the exact middle.
-     Only the middle 72 of the 108 units are always visible (the launcher may cut the rest), and the symbol
-     is 75% of the earlier size: 37.8 units wide (52.5% of the visible width). It is 42.2 units wide at scale 1, so 0.8955x. -->
+     Changes: the gap between the triangle and the bar is now as wide as the bar (6 units, was 3), and the whole
+     symbol is 90% of its earlier size. Width at scale 1 is 45.2 units (28.4 ... 73.6, centre 51), target
+     34.0 units = 90% of the previous 37.8, so scale 0.7527. translateX = 4 - scale puts the centre at 54 (canvas middle). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <!-- the symbol was drawn in a 100 x 100 box with centre 50,50: move that centre to 54,54 and scale -->
-    <group android:pivotX="50" android:pivotY="50" android:scaleX="0.8955" android:scaleY="0.8955"
-        android:translateX="4.45" android:translateY="4">
+    <group android:pivotX="50" android:pivotY="50" android:scaleX="0.7527" android:scaleY="0.7527"
+        android:translateX="3.247" android:translateY="4">
         <path android:fillColor="#F0F0F0" android:strokeColor="#F0F0F0" android:strokeWidth="2"
             android:strokeLineJoin="round" android:pathData="M29.4,32L60.6,50L29.4,68Z" />
         <path android:fillColor="#F0F0F0"
-            android:pathData="M66.6,32H68.6A2,2 0 0 1 70.6,34V66A2,2 0 0 1 68.6,68H66.6A2,2 0 0 1 64.6,66V34A2,2 0 0 1 66.6,32Z" />
+            android:pathData="M69.6,32H71.6A2,2 0 0 1 73.6,34V66A2,2 0 0 1 71.6,68H69.6A2,2 0 0 1 67.6,66V34A2,2 0 0 1 69.6,32Z" />
     </group>
 </vector>

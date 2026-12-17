@@ -154,7 +154,8 @@ class FoldersActivity : Activity() {
 
         setContentView(root)
         reload()
-        rescan()                       // make sure the list reflects the phone right now
+        // The saved list is already fresh (every change on this page rescans). Scan here only if nothing was loaded yet.
+        if (Library.all.isEmpty()) rescan()
     }
 
     private fun menuButton(label: String, color: Int): TextView {

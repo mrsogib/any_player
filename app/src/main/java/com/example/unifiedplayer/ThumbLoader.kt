@@ -3,6 +3,7 @@ package com.example.unifiedplayer
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.ThumbnailUtils
 import android.os.Build
 import android.os.Handler
@@ -12,6 +13,8 @@ import android.util.LruCache
 import android.util.Size
 import android.widget.ImageView
 import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 object ThumbLoader {
@@ -33,10 +36,13 @@ object ThumbLoader {
         val cr = ctx.applicationContext.contentResolver
         val id = f.id
         val path = f.path
+        val size = f.size
+        val stamp = f.dateAdded
+        val cacheDir = ctx.applicationContext.cacheDir
         EX.execute {
             var bmp: Bitmap? = null
             try {
-                bmp = if (id > 0L) storeThumb(cr, id) else fileThumb(path)
+                bmp = if (id > 0L) storeThumb(cr, id) else fileThumb(cacheDir, path, size, stamp)
             } catch (ignored: Exception) { }
             val fb = bmp ?: return@execute
             CACHE.put(key, fb)
@@ -53,8 +59,27 @@ object ThumbLoader {
             MediaStore.Video.Thumbnails.getThumbnail(cr, id, MediaStore.Video.Thumbnails.MINI_KIND, null)
         }
 
+    /**
+     * Thumbnail for a file MediaStore does not know. Decoding a video frame is slow, so the picture is kept
+     * as a small JPEG in the app's cache folder (one file per video; it is renewed when the video changes).
+     * Android may clear that cache folder when space is low; the thumbnails are then simply made again.
+     */
     @Suppress("DEPRECATION")
-    private fun fileThumb(path: String): Bitmap? =
-        if (Build.VERSION.SDK_INT >= 29) ThumbnailUtils.createVideoThumbnail(File(path), Size(320, 180), null)
-        else ThumbnailUtils.createVideoThumbnail(path, MediaStore.Images.Thumbnails.MINI_KIND)
+    private fun fileThumb(cacheDir: File, path: String, size: Long, stamp: Long): Bitmap? {
+        val dir = File(cacheDir, "thumbs")
+        val name = MessageDigest.getInstance("SHA-1").digest("$path|$size|$stamp".toByteArray())
+            .joinToString("") { "%02x".format(it) } + ".jpg"
+        val cf = File(dir, name)
+        if (cf.exists()) {
+            val b = BitmapFactory.decodeFile(cf.path)
+            if (b != null) return b
+        }
+        val bmp = (if (Build.VERSION.SDK_INT >= 29) ThumbnailUtils.createVideoThumbnail(File(path), Size(320, 180), null)
+        else ThumbnailUtils.createVideoThumbnail(path, MediaStore.Images.Thumbnails.MINI_KIND)) ?: return null
+        try {
+            dir.mkdirs()
+            FileOutputStream(cf).use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        } catch (ignored: Exception) { }
+        return bmp
+    }
 }

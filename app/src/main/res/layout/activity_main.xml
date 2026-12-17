@@ -43,9 +43,11 @@
         <TextView android:id="@+id/empty" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="center" android:textColor="?attr/apText2" android:textSize="16sp"
             android:gravity="center" android:padding="24dp" android:visibility="gone" />
+        <!-- fab: padding 8dp + fitCenter draws the 24dp triangle at 48dp = 2x its old size -->
         <ImageButton android:id="@+id/fab" android:layout_width="64dp" android:layout_height="64dp"
             android:layout_gravity="bottom|end" android:layout_margin="20dp"
-            android:background="@drawable/fab_bg" android:src="@drawable/ic_play" android:tint="#FFFFFF"
+            android:background="@drawable/fab_bg" android:src="@drawable/ic_fab_play" android:tint="#FFFFFF"
+            android:scaleType="fitCenter" android:padding="8dp"
             android:elevation="6dp" />
     </FrameLayout>
 

@@ -578,8 +578,17 @@ class MainActivity : Activity() {
         bg.cornerRadius = Util.dp(this, 8).toFloat()
         bg.setStroke(Util.dp(this, 1), Util.attr(this, R.attr.apDivider))
         box.background = bg
-        box.minimumWidth = Util.dp(this, 150)
-        val pw = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        // no minimum width: the popup is only as wide as its longest label (labels are short on purpose)
+        // WIDTH FIX: the popup used to measure itself and came out far wider than its text (about 280dp for
+        // 100dp of text). The width is now worked out from the longest label (same text size as the rows),
+        // plus the row padding (10dp each side) and 4dp spare, so it is exactly as wide as needed.
+        val paint = android.text.TextPaint()
+        paint.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14f,
+            resources.displayMetrics)
+        var widest = 0f
+        for (l in labels) widest = Math.max(widest, paint.measureText(l))
+        val popupWidth = Math.round(widest) + Util.dp(this, 24)
+        val pw = PopupWindow(box, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         pw.setBackgroundDrawable(ColorDrawable(0))
         pw.elevation = Util.dp(this, 10).toFloat()
         for (i in labels.indices) {
@@ -590,9 +599,9 @@ class MainActivity : Activity() {
             }
             val tv = TextView(this)
             tv.text = labels[i]
-            tv.textSize = 15f
+            tv.textSize = 14f
             tv.setTextColor(Util.attr(this, R.attr.apText))
-            tv.setPadding(Util.dp(this, 12), Util.dp(this, 8), Util.dp(this, 12), Util.dp(this, 8))
+            tv.setPadding(Util.dp(this, 10), Util.dp(this, 8), Util.dp(this, 10), Util.dp(this, 8))
             tv.foreground = Util.selectableBackground(this)
             val id = ids[i]
             tv.setOnClickListener { pw.dismiss(); cb(id) }
@@ -608,11 +617,11 @@ class MainActivity : Activity() {
         val labels = arrayOf(
             (if (flat) "" else "✓ ") + "Tree view",
             (if (flat) "✓ " else "") + "Folder view",
-            (if (by == "name") "✓ " else "") + "Sort by title",
-            (if (by == "date") "✓ " else "") + "Sort by date",
-            (if (by == "length") "✓ " else "") + "Sort by length",
-            (if (by == "size") "✓ " else "") + "Sort by size",
-            if (Prefs.bool("sort_asc", true)) "Order: Ascending" else "Order: Descending",
+            (if (by == "name") "✓ " else "") + "Sort: title",
+            (if (by == "date") "✓ " else "") + "Sort: date",
+            (if (by == "length") "✓ " else "") + "Sort: length",
+            (if (by == "size") "✓ " else "") + "Sort: size",
+            if (Prefs.bool("sort_asc", true)) "Ascending" else "Descending",
             "Manage folders")
         val ids = intArrayOf(1, 2, 11, 12, 13, 14, 15, 20)
         val div = booleanArrayOf(false, false, true, false, false, false, false, true)

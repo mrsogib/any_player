@@ -7,8 +7,15 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.MediaStore
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -40,6 +47,11 @@ object Library {
      * Scans on a worker thread. Call from the UI thread. [done] runs on the UI thread with `true` for the
      * complete result. A scan that was overtaken by a newer one is dropped, so old results can never
      * overwrite newer ones (race fix).
+     *
+     * SPEED (change): the last complete result is saved on disk ([saveCache]) and shown at once on the next start,
+     * so added / .nomedia folders are there immediately instead of "empty until the first refresh" (before, the list
+     * lived in memory only and every start rebuilt it from zero). The scan then runs in the background and
+     * replaces it. The thread runs at background priority so scrolling stays smooth while it works.
      */
     fun refresh(ctx: Context, done: (finalResult: Boolean) -> Unit) {
         val app = ctx.applicationContext
@@ -49,7 +61,20 @@ object Library {
         val noMediaOn = Prefs.bool("show_nomedia", false)
         Thread {
             try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 val blocked = HashMap<String, Boolean>()
+
+                // 1. nothing on screen yet: show the saved list immediately
+                var haveCached = false
+                if (all.isEmpty()) {
+                    val c = loadCache(app)
+                    if (c != null) {
+                        haveCached = true
+                        ui.post { if (my == gen) { all = c.first; noMedia = c.second; done(false) } }
+                    }
+                }
+
+                // 2. MediaStore (one database read)
                 val store = ArrayList<MediaFile>()
                 queryStore(app, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, false, store)
                 queryStore(app, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, store)
@@ -57,10 +82,13 @@ object Library {
                 val roots = scanRoots(rules, added)
                 val needFs = roots.isNotEmpty() || noMediaOn
                 // With a file-system scan pending, show the quick result first only when there is nothing on
-                // screen yet; otherwise the user would see the added folders vanish and come back.
-                if (!needFs || all.isEmpty()) publish(my, store, blocked, roots, added, rules, !needFs, done)
-                if (!needFs) return@Thread
+                // screen yet (no saved list either); otherwise the user would see the added folders vanish and come back.
+                if (!needFs || (all.isEmpty() && !haveCached)) {
+                    val nm = publish(my, store, blocked, roots, added, rules, !needFs, done)
+                    if (!needFs) { if (my == gen) saveCache(app, store, nm); return@Thread }
+                }
 
+                // 3. folders read straight from the file system
                 val known = HashSet<String>()
                 for (f in store) known.add(f.path)
                 val files = ArrayList<MediaFile>(store)
@@ -69,16 +97,18 @@ object Library {
                 if (noMediaOn) {
                     for (r in Util.storageRoots(app)) walk(File(r), true, known, files, my, visited, blocked, 0)
                 }
-                publish(my, files, blocked, roots, added, rules, true, done)
+                val nm = publish(my, files, blocked, roots, added, rules, true, done)
+                if (my == gen) saveCache(app, files, nm)
             } catch (e: Exception) {
                 // never crash because of one unreadable folder
             }
         }.start()
     }
 
+    /** Returns the set of .nomedia folders it worked out (the caller saves it with the list). */
     private fun publish(my: Int, files: List<MediaFile>, blocked: HashMap<String, Boolean>, roots: Collection<String>,
                         added: Set<String>, rules: Map<String, String>, isFinal: Boolean,
-                        done: (Boolean) -> Unit) {
+                        done: (Boolean) -> Unit): HashSet<String> {
         // .nomedia is checked ONLY for what really needs it. Every check is a File.exists() call into the
         // phone's storage layer, which is slow; doing it for every MediaStore folder and all their parents
         // on every refresh was the main reason refresh took long. MediaStore already leaves .nomedia folders out.
@@ -95,6 +125,64 @@ object Library {
                 noMedia = nm
                 done(isFinal)
             }
+        }
+        return nm
+    }
+
+    // ------------------------------------------------------------------ saved list (disk cache)
+
+    private const val CACHE_MAGIC = 0x414E5002        // change the last digit if the file layout ever changes
+
+    private fun cacheFile(c: Context) = File(c.filesDir, "library_cache.bin")
+
+    /** Saves the complete result (MediaStore + folder scan) so the next start can show it instantly. */
+    private fun saveCache(c: Context, files: List<MediaFile>, nm: Set<String>) {
+        try {
+            val tmp = File(c.filesDir, "library_cache.tmp")
+            DataOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { o ->
+                o.writeInt(CACHE_MAGIC)
+                o.writeInt(files.size)
+                for (f in files) {
+                    o.writeLong(f.id); o.writeUTF(f.path); o.writeUTF(f.name); o.writeUTF(f.uri)
+                    o.writeLong(f.duration); o.writeLong(f.size); o.writeLong(f.dateAdded)
+                    o.writeInt(f.width); o.writeInt(f.height); o.writeBoolean(f.audio)
+                }
+                o.writeInt(nm.size)
+                for (p in nm) o.writeUTF(p)
+            }
+            tmp.renameTo(cacheFile(c))              // written fully first, so a crash never leaves a half file
+        } catch (ignored: Exception) { }
+    }
+
+    /** Reads the saved list, or null when there is none / it is damaged. Also refills [metaCache]. */
+    private fun loadCache(c: Context): Pair<List<MediaFile>, Set<String>>? {
+        val file = cacheFile(c)
+        if (!file.exists()) return null
+        try {
+            DataInputStream(BufferedInputStream(FileInputStream(file))).use { i ->
+                if (i.readInt() != CACHE_MAGIC) return null
+                val n = i.readInt()
+                if (n < 0 || n > 2000000) return null
+                val out = ArrayList<MediaFile>(n)
+                for (k in 0 until n) {
+                    val f = MediaFile()
+                    f.id = i.readLong(); f.path = i.readUTF(); f.name = i.readUTF(); f.uri = i.readUTF()
+                    f.duration = i.readLong(); f.size = i.readLong(); f.dateAdded = i.readLong()
+                    f.width = i.readInt(); f.height = i.readInt(); f.audio = i.readBoolean()
+                    val sl = f.path.lastIndexOf('/')
+                    f.folder = if (sl > 0) f.path.substring(0, sl) else "/"
+                    // remember the details of folder-scanned files, so the next scan does not read them again
+                    if (f.fromFs) metaCache[metaKey(f)] = longArrayOf(f.duration, f.width.toLong(), f.height.toLong())
+                    out.add(f)
+                }
+                val m = i.readInt()
+                val nm = HashSet<String>()
+                for (k in 0 until m) nm.add(i.readUTF())
+                return Pair(out, nm)
+            }
+        } catch (e: Exception) {
+            try { file.delete() } catch (ignored: Exception) { }
+            return null
         }
     }
 
@@ -139,7 +227,8 @@ object Library {
         val canon = try { dir.canonicalPath } catch (e: Exception) { path }
         if (!visited.add((if (onlyBlocked) "b:" else "a:") + canon)) return    // symlink loops
         val list = (try { dir.listFiles() } catch (e: Exception) { null }) ?: return
-        val blockedHere = isBlocked(path, blocked)
+        // the .nomedia check (a slow storage call) is needed only for the whole-storage walk
+        val blockedHere = onlyBlocked && isBlocked(path, blocked)
         for (f in list) {
             if (my != gen) return
             if (f.isDirectory) walk(f, onlyBlocked, known, out, my, visited, blocked, depth + 1)
@@ -175,12 +264,16 @@ object Library {
         m.dateAdded = f.lastModified() / 1000
         m.audio = audio
         m.uri = Uri.fromFile(f).toString()
-        readMeta(f, m)
+        readMeta(m)
         out.add(m)
     }
 
-    private fun readMeta(f: File, m: MediaFile) {
-        val key = m.path + "|" + m.size + "|" + f.lastModified()
+    /** Key of a folder-scanned file: changes when the file is replaced or edited. */
+    private fun metaKey(m: MediaFile): String = m.path + "|" + m.size + "|" + m.dateAdded
+
+    /** Duration / size of the picture. Read once per file (MediaMetadataRetriever is slow), then remembered, also on disk. */
+    private fun readMeta(m: MediaFile) {
+        val key = metaKey(m)
         var v = metaCache[key]
         if (v == null) {
             v = longArrayOf(0, 0, 0)

@@ -73,10 +73,15 @@ If the app ever saves files, they go to `AnyApps/AnyPlayer/`.
    added folders showed nothing until a refresh (the folder scan had to run again from zero).
 2. **Background scan** (low priority thread): MediaStore query, then, only if needed, the file-system scan of added / Show
    folders (and of the whole storage when the .nomedia switch is on). The result replaces the saved list and is saved again.
-3. **Remembered per-file details:** duration / resolution of folder-scanned files are read once (slow call) and kept in the
+3. **Incremental folder scan:** for added / Show folders the app remembers each folder's "last changed" time. A folder whose
+   time is unchanged is not listed again and none of its files are touched; its files come from the previous result.
+   Only changed folders are read (a folder's time changes when a file or sub-folder is added, removed or renamed in it).
+   Limit: replacing a file by another with the same name does not change the folder's time, so such a file shows its old
+   duration until its folder changes for another reason.
+4. **Remembered per-file details:** duration / resolution of folder-scanned files are read once (slow call) and kept in the
    saved list, so the next scans only read NEW or changed files. Fewer storage calls per file and per folder; `.nomedia`
    is checked only where needed.
-4. **Thumbnails** of files MediaStore does not know are kept as small JPEGs in the app's cache folder (`cache/thumbs`).
+5. **Thumbnails** of files MediaStore does not know are kept as small JPEGs in the app's cache folder (`cache/thumbs`).
    Android may clear that folder when space is low; they are then made again.
 * A deleted file can stay in the list until the background scan of that start finishes (a second or so).
 * The Folders page no longer rescans every time it opens (each change on it rescans).

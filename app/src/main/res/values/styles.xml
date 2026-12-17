@@ -1,0 +1,44 @@
+<resources>
+    <style name="Theme.AnyPlayer.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="apBg">#121212</item>
+        <item name="apDivider">#22FFFFFF</item>
+        <item name="apSurface">#1E1E1E</item>
+        <item name="apText">#E6E6E6</item>
+        <item name="apText2">#9E9E9E</item>
+        <item name="apAccent">#4CAF50</item>
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:colorAccent">#4CAF50</item>
+        <item name="android:statusBarColor">#1E1E1E</item>
+        <item name="android:navigationBarColor">#121212</item>
+    </style>
+    <style name="Theme.AnyPlayer.Amoled" parent="android:Theme.Material.NoActionBar">
+        <item name="apBg">#000000</item>
+        <item name="apDivider">#22FFFFFF</item>
+        <item name="apSurface">#1E1E1E</item>
+        <item name="apText">#E6E6E6</item>
+        <item name="apText2">#8A8A8A</item>
+        <item name="apAccent">#4CAF50</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#4CAF50</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+    </style>
+    <style name="Theme.AnyPlayer.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="apBg">#FFFFFF</item>
+        <item name="apDivider">#1F000000</item>
+        <item name="apSurface">#F0F0F0</item>
+        <item name="apText">#1A1A1A</item>
+        <item name="apText2">#666666</item>
+        <item name="apAccent">#2E7D32</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#2E7D32</item>
+        <item name="android:statusBarColor">#F0F0F0</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.AnyPlayer.Player" parent="Theme.AnyPlayer.Amoled">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

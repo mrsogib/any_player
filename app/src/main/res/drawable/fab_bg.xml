@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <!-- blue so the play button stands out on both light and dark themes -->
+    <solid android:color="#2F6FD0" />
+</shape>

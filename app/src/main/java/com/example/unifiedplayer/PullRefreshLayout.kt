@@ -19,6 +19,8 @@ class PullRefreshLayout(c: Context, a: AttributeSet?) : FrameLayout(c, a) {
     private val spinner = ProgressBar(c)
     private var startY = 0f
     private var pulling = false
+    /** furthest pull of the current touch; used to tell "released down" from "pulled back up" */
+    private var peak = 0f
     private var refreshing = false
     private var listener: (() -> Unit)? = null
 
@@ -59,6 +61,7 @@ class PullRefreshLayout(c: Context, a: AttributeSet?) : FrameLayout(c, a) {
             MotionEvent.ACTION_MOVE -> {
                 if (e.y - startY > slop && !c.canScrollVertically(-1)) {
                     pulling = true
+                    peak = 0f
                     startY = e.y - slop
                     return true
                 }
@@ -74,6 +77,7 @@ class PullRefreshLayout(c: Context, a: AttributeSet?) : FrameLayout(c, a) {
             MotionEvent.ACTION_MOVE -> {
                 val off = Math.max(0f, Math.min(max, (e.y - startY) * 0.5f))
                 c.translationY = off
+                if (off > peak) peak = off
                 spinner.visibility = VISIBLE
                 spinner.alpha = Math.min(1f, off / threshold)
                 spinner.translationY = Math.max(0f, (off - 32 * d) / 2)
@@ -82,7 +86,13 @@ class PullRefreshLayout(c: Context, a: AttributeSet?) : FrameLayout(c, a) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 pulling = false
                 val l = listener
-                if (e.actionMasked == MotionEvent.ACTION_UP && c.translationY >= threshold && l != null) {
+                // Refresh only when the finger is LIFTED while the list is still pulled down past the threshold.
+                // - holding the pull does nothing until the finger is lifted (nothing starts on a timer);
+                // - pulling down and then moving the finger back up cancels it, even if it is lifted while the
+                //   list is still a little pulled (more than 12dp back from the furthest point = pulled back);
+                // - a cancelled touch (ACTION_CANCEL) never refreshes.
+                val pulledBack = c.translationY < peak - 12 * d
+                if (e.actionMasked == MotionEvent.ACTION_UP && c.translationY >= threshold && !pulledBack && l != null) {
                     setRefreshing(true)
                     l()
                 } else {

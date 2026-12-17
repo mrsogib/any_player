@@ -199,6 +199,7 @@ class MainActivity : Activity() {
     private fun askPermissions() {
         if (!hasMediaPerm()) {
             if (Build.VERSION.SDK_INT >= 33) {
+                Prefs.putBool("asked_notif", true)
                 requestPermissions(arrayOf(Manifest.permission.READ_MEDIA_VIDEO,
                     Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
             } else {
@@ -206,12 +207,24 @@ class MainActivity : Activity() {
             }
         } else {
             refresh()
+            // ANDROID 13+ FIX: the notification permission was only asked together with the media permission,
+            // so anyone who had already granted media access never got it (no playback notification).
+            if (needNotifPerm()) {
+                Prefs.putBool("asked_notif", true)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+                return
+            }
             askAllFiles()
         }
     }
 
+    private fun needNotifPerm(): Boolean = Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            && !Prefs.bool("asked_notif", false)
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        if (code == 2) { askAllFiles(); return }   // notification answer only: nothing to rescan
         refresh()
         askAllFiles()
     }
@@ -831,7 +844,7 @@ class MainActivity : Activity() {
                     selecting = false
                     selected.clear()
                     refreshBar()
-                } else Toast.makeText(this, "Rename failed (allow All files access)", Toast.LENGTH_LONG).show()
+                } else Toast.makeText(this, (if (Build.VERSION.SDK_INT >= 30) "Rename failed (allow All files access)" else "Rename failed (allow storage access)"), Toast.LENGTH_LONG).show()
             }.setNegativeButton("Cancel", null).show()
     }
 

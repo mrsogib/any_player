@@ -108,8 +108,27 @@ Fix: `Util.applySystemBars()` tells the phone to use dark icons in the light the
 right after `setContentView` in MainActivity, SettingsActivity, FoldersActivity and FolderPickerActivity, so it follows
 the chosen theme (system / forced) and also after the theme is changed in Settings.
 * Android 11+: `WindowInsetsController` appearance flags. Android 8.0-10: `SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR`.
-* Android 7.x cannot draw dark navigation icons at all, so there the light theme uses a black bar (white icons stay visible).
+* Android 6 - 7.x cannot draw dark navigation icons at all, so there the light theme uses a black bar (white icons stay visible).
 * The player screen is always dark (transparent bars, white icons), so it needs no change.
+
+## Pull to refresh (release to refresh)
+`PullRefreshLayout.kt`: the refresh starts only when the finger is lifted while the list is pulled down past the
+threshold. Holding the pull does not start it; pulling down and then moving back up cancels it (also when lifted while
+still slightly pulled); a cancelled touch never refreshes. Threshold, pull distance and spinner are unchanged.
+
+## Android versions (6 to 16)
+`minSdk 23` (Android 6.0; was 24), `targetSdk 34`, `compileSdk 34`. Found and fixed while checking every version:
+| Android | Problem | Fix |
+|---|---|---|
+| 6 | App would not install (minimum was 7.0); icon used a gradient inside a vector, which Android 6 cannot draw | `minSdk 23`; solid-blue icon in `mipmap-anydpi`, gradient icon moved to `mipmap-anydpi-v24` |
+| 6 - 7.x | Dark navigation icons do not exist | Light theme uses a black navigation bar there |
+| 10 | Rename and the folder scan failed (scoped storage, no "All files access" yet) | `android:requestLegacyExternalStorage="true"` (ignored by Android 11+) |
+| 12+ | Starting the foreground service from the background can be refused and crash | `startForeground` wrapped in try / catch in `PlaybackService`; playback goes on |
+| 13+ | Notification permission was never asked if media permission was already granted | Asked once on its own (`needNotifPerm` in MainActivity) |
+Checked and fine (no change): runtime storage permission (6-12), media permissions (13+), PiP (guarded for 8.0+),
+display cutout (guarded for 9+), foreground service type + permission (14+), system broadcast receiver (14+),
+back button (`onBackPressed` still works because targetSdk is 34, so Android 15/16 do not force the new edge-to-edge
+layout or predictive back). Not tested on real phones: please try one Android 6-7, one 8-10 and one 11+ phone.
 
 ## Tap animation fix
 Cause: the ListView's own selector kept its press highlight on screen after the list content changed, so the
@@ -131,4 +150,4 @@ when a row is recycled, and when a toolbar button is hidden (`setVis` in MainAct
 Adaptive icon: the launcher fills its whole shape with the blue gradient (no white plate around it). The play + pause
 symbol is centred, 90% of its previous size (about 47% of the visible width), and the gap between the triangle and the
 bar is as wide as the bar. Files: `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`,
-`res/mipmap-anydpi-v26/ic_launcher.xml`; `res/mipmap-anydpi/ic_launcher.xml` is the plain version for Android 7.0-7.1.
+`res/mipmap-anydpi-v26/ic_launcher.xml`; `res/mipmap-anydpi-v24/ic_launcher.xml` is the plain gradient version for Android 7.0-7.1, and `res/mipmap-anydpi/ic_launcher.xml` is a solid-blue version for Android 6 (vector gradients need Android 7.0).

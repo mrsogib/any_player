@@ -164,7 +164,12 @@ class PlaybackService : Service() {
             .setNotificationListener(object : PlayerNotificationManager.NotificationListener {
                 override fun onNotificationPosted(notificationId: Int, notification: Notification, ongoing: Boolean) {
                     if (released) return
-                    if (ongoing) startForeground(notificationId, notification)
+                    // ANDROID 12+ FIX: if the phone refuses to start a foreground service while the app is in the
+                    // background (ForegroundServiceStartNotAllowedException), playback must continue, not crash.
+                    if (ongoing) {
+                        try { startForeground(notificationId, notification) }
+                        catch (e: Exception) { /* keep playing without the foreground state */ }
+                    }
                     else stopForeground(false)
                 }
 

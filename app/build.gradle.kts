@@ -10,7 +10,8 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "com.example.unifiedplayer"
-        minSdk = 24
+        // ANDROID 6 SUPPORT: was 24 (Android 7.0). Audited the code: nothing needs API 24+, see README "Android versions".
+        minSdk = 23
         targetSdk = 34
         // Version numbers are intentionally unchanged by the Kotlin conversion (treated as the initial version).
         versionCode = 2

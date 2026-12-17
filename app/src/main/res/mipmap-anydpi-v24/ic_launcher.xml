@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon: no outer circle. The whole square is a blue gradient (light top-left to deeper blue
+     bottom-right) and the play + pause symbol sits in the exact middle (glyph spans 29.4-70.6 x 32-68
+     in a 100x100 box, centre 50,50). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp" android:height="96dp" android:viewportWidth="100" android:viewportHeight="100">
+    <!-- full-bleed blue gradient background -->
+    <path android:pathData="M0,0H100V100H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0"
+                android:endX="100" android:endY="100">
+                <item android:offset="0" android:color="#5BA8F5" />
+                <item android:offset="1" android:color="#2457C5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Play + pause symbol. Changes: gap between triangle and bar = bar width (6 units), symbol 90% of before:
+         45.2 units wide at scale 1, 47.25 target (90% of 52.5) -> 1.0454x, translateX keeps it centred. -->
+    <group android:pivotX="50" android:pivotY="50" android:scaleX="1.0454" android:scaleY="1.0454"
+        android:translateX="-1.045">
+        <!-- play triangle -->
+        <path android:fillColor="#F0F0F0" android:strokeColor="#F0F0F0" android:strokeWidth="2"
+            android:strokeLineJoin="round" android:pathData="M29.4,32L60.6,50L29.4,68Z" />
+        <!-- pause bar: x 67.6, y 32, 6 x 36, radius 2 (gap to the triangle = bar width) -->
+        <path android:fillColor="#F0F0F0"
+            android:pathData="M69.6,32H71.6A2,2 0 0 1 73.6,34V66A2,2 0 0 1 71.6,68H69.6A2,2 0 0 1 67.6,66V34A2,2 0 0 1 69.6,32Z" />
+    </group>
+</vector>
